@@ -1,0 +1,56 @@
+name: Build Unsigned IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout 代码
+        uses: actions/checkout@v4
+
+      - name: 自动探测工程并编译
+        run: |
+          # 自动查找仓库中的 .xcworkspace 或 .xcodeproj 文件
+          WORKSPACE=$(find . -maxdepth 3 -name "*.xcworkspace" ! -path "*/*.xcodeproj/*" | head -n 1)
+          PROJECT=$(find . -maxdepth 3 -name "*.xcodeproj" | head -n 1)
+
+          if [ -n "$WORKSPACE" ]; then
+            echo "找到 Workspace: $WORKSPACE"
+            TARGET_FLAG="-workspace \"$WORKSPACE\""
+            SCHEME=$(xcodebuild -list -workspace "$WORKSPACE" | awk '/Schemes:/{getline; print $1; exit}')
+          elif [ -n "$PROJECT" ]; then
+            echo "找到 Project: $PROJECT"
+            TARGET_FLAG="-project \"$PROJECT\""
+            SCHEME=$(xcodebuild -list -project "$PROJECT" | awk '/Schemes:/{getline; print $1; exit}')
+          else
+            echo "未找到 Xcode 工程文件，当前目录结构如下："
+            find . -maxdepth 3
+            exit 1
+          fi
+
+          echo "使用 Scheme: $SCHEME"
+
+          eval xcodebuild archive \
+            $TARGET_FLAG \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath "$PWD/build/App.xcarchive" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: 打包为未签名 IPA
+        run: |
+          mkdir -p Payload
+          cp -r build/App.xcarchive/Products/Applications/*.app Payload/
+          zip -r YogaApp_unsigned.ipa Payload
+
+      - name: 上传 IPA 产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: YogaApp-IPA
+          path: YogaApp_unsigned.ipa
