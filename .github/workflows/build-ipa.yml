@@ -1,0 +1,42 @@
+name: Build Unsigned IPA
+
+on:
+  workflow_dispatch: # 允许手动点击按钮触发构建
+
+jobs:
+  build:
+    runs-on: macos-latest # 使用云端最新 macOS 和 Xcode
+
+    steps:
+      - name: Checkout 代码
+        uses: actions/checkout@v4
+
+      - name: 查看项目结构（方便确认 Scheme 名称）
+        run: |
+          ls -la
+          xcodebuild -list
+
+      - name: 编译生成 .xcarchive
+        # 注意：如果项目中有 .xcworkspace，需把 -project 替换为 -workspace YogaApp.xcworkspace
+        # 这里的 -scheme 需要根据上一步 xcodebuild -list 输出的真实名称修改
+        run: |
+          xcodebuild archive \
+            -project YogaApp.xcodeproj \
+            -scheme YogaApp \
+            -configuration Release \
+            -archivePath $PWD/build/YogaApp.xcarchive \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: 打包为未签名 IPA
+        run: |
+          mkdir -p Payload
+          cp -r build/YogaApp.xcarchive/Products/Applications/*.app Payload/
+          zip -r YogaApp_unsigned.ipa Payload
+
+      - name: 上传 IPA 产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: YogaApp-IPA
+          path: YogaApp_unsigned.ipa
